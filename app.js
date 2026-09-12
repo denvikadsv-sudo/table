@@ -64,7 +64,7 @@ function weekLabel(monday) {
 function toISODate(d) { return new Date(d).toISOString().slice(0,10); }
 
 /* ── STATE ────────────────────────────────────── */
-let S = {teachers:[], students:[], weeks:{}, curWk:null, theme:'', sync:{token:'',gistId:'',lastSync:''}};
+let S = {teachers:[], students:[], weeks:{}, curWk:null, theme:'', sync:{password:'',lastSync:''}};
 
 function loadS() {
   try {
@@ -74,7 +74,7 @@ function loadS() {
       if (!S.teachers?.length) S.teachers = TEACHERS;
       if (!S.partners) S.partners = [];
       S.partners.forEach(p=>{ if(!p.studentIds) p.studentIds=[]; });
-      if (!S.sync) S.sync = {token:'',gistId:'',lastSync:''};
+      if (!S.sync) S.sync = {password:'',lastSync:''};
     } else { initS(); }
   } catch { initS(); }
   document.documentElement.setAttribute('data-theme', S.theme || '');
@@ -84,7 +84,7 @@ function initS() {
   const monday=getMonday(); const wid='w'+Date.now();
   S = { teachers:TEACHERS, students:DEF_STUDENTS, partners:[],
     weeks:{[wid]:{id:wid,label:weekLabel(monday),startDate:toISODate(monday),startBal:0,lessons:DEF_LESSONS,stBal:{}}},
-    curWk:wid, theme:'', sync:{token:'',gistId:'',lastSync:''} };
+    curWk:wid, theme:'', sync:{password:'',lastSync:''} };
 }
 
 function autoSelectCurrentWeek() {
@@ -109,46 +109,39 @@ function setSyncDot(state) {
   dot.style.background = state === 'ok' ? 'var(--grn)' : state === 'busy' ? 'var(--amb)' : 'var(--red)';
 }
 
+const SYNC_API = location.protocol + '//' + location.hostname + ':8081/api/data';
+
 function scheduleAutoSync() {
-  if (!S.sync?.token) return;
+  if (!S.sync?.password) return;
   clearTimeout(autoSyncTimer);
   setSyncDot('busy');
   autoSyncTimer = setTimeout(doAutoSync, 2000);
 }
 
 async function doAutoSync() {
-  const tok = S.sync?.token;
-  if (!tok) return;
-  const content = JSON.stringify({teachers:S.teachers,students:S.students,partners:S.partners,weeks:S.weeks,curWk:S.curWk},null,2);
-  const gid = S.sync?.gistId;
-  const url = gid ? `https://api.github.com/gists/${gid}` : 'https://api.github.com/gists';
+  const pass = S.sync?.password;
+  if (!pass) return;
+  const content = JSON.stringify({teachers:S.teachers,students:S.students,partners:S.partners,weeks:S.weeks,curWk:S.curWk});
   try {
-    const resp = await fetch(url, {
-      method: gid ? 'PATCH' : 'POST',
-      headers: {'Authorization':'token '+tok,'Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'},
-      body: JSON.stringify({description:'Учебный центр — данные',public:false,files:{[GIST_FILE]:{content}}})
+    const resp = await fetch(SYNC_API, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json','X-Password':pass},
+      body: content
     });
     if (!resp.ok) { setSyncDot('err'); return; }
-    const gist = await resp.json();
-    S.sync.gistId = gist.id; S.sync.lastSync = new Date().toISOString();
+    S.sync.lastSync = new Date().toISOString();
     saveLocal(); setSyncDot('ok');
   } catch { setSyncDot('err'); }
 }
 
 async function autoLoadOnStartup() {
-  const tok = S.sync?.token;
-  const gid = S.sync?.gistId;
-  if (!tok || !gid) return;
+  const pass = S.sync?.password;
+  if (!pass) return;
   setSyncDot('busy');
   try {
-    const resp = await fetch(`https://api.github.com/gists/${gid}`, {
-      headers: {'Authorization':'token '+tok,'X-GitHub-Api-Version':'2022-11-28'}
-    });
+    const resp = await fetch(SYNC_API, { headers: {'X-Password':pass} });
     if (!resp.ok) { setSyncDot('err'); return; }
-    const gist = await resp.json();
-    const raw = gist.files[GIST_FILE]?.content;
-    if (!raw) { setSyncDot('err'); return; }
-    const data = JSON.parse(raw);
+    const data = await resp.json();
     S.teachers = data.teachers?.length ? data.teachers : TEACHERS;
     S.students = data.students || [];
     S.partners = data.partners || [];
@@ -589,21 +582,20 @@ function recalcPotSummary() {
 function renderSyncCard() {
   const card=document.getElementById('syncCard');
   if(!card) return;
-  const tok=S.sync?.token; const gid=S.sync?.gistId; const last=S.sync?.lastSync;
-  if(tok&&gid) {
+  const pass=S.sync?.password; const last=S.sync?.lastSync;
+  if(pass) {
     card.innerHTML=`
       <div class="scard-hdr" style="margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--bd2)">
         <span class="scard-name">Настроено</span>
         <span style="width:8px;height:8px;border-radius:50%;background:var(--grn);display:inline-block;margin-left:6px"></span>
       </div>
-      <div class="srow" style="margin-bottom:10px"><span style="color:var(--txt3);font-size:12px">Gist ID</span><span style="font-family:monospace;font-size:12px">${gid.slice(0,12)}…</span></div>
       ${last?`<div style="font-size:11px;color:var(--txt3);margin-bottom:14px">Последняя загрузка: ${new Date(last).toLocaleString('ru-RU')}</div>`:''}
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn-pri" id="scBtnPull">⬇ Загрузить данные с сервера</button>
         <button class="btn-ghost" id="scBtnSettings">⚙ Изменить настройки</button>
       </div>
       <div style="margin-top:12px;font-size:12px;color:var(--txt3);line-height:1.6">
-        На каждом устройстве токен вводится отдельно. Данные хранятся в GitHub Gist и загружаются при открытии страницы. Нажмите «⬇ Загрузить» чтобы получить свежие данные в любой момент.
+        На каждом устройстве пароль вводится отдельно. Данные хранятся на сервере и загружаются при открытии страницы. Нажмите «⬇ Загрузить» чтобы получить свежие данные в любой момент.
       </div>`;
     document.getElementById('scBtnPull').addEventListener('click',()=>{autoLoadOnStartup();});
     document.getElementById('scBtnSettings').addEventListener('click',openSyncModal);
@@ -1026,26 +1018,15 @@ function fillPartnerSel(selectedId) {
     S.partners.map(p=>`<option value="${p.id}"${p.id===selectedId?' selected':''}>${esc(p.name)} — ${rub(p.rate)}/урок</option>`).join('');
 }
 
-/* ── SYNC (GITHUB GIST) ───────────────────────── */
-const GIST_FILE='uc-data.json';
-
+/* ── SYNC (СЕРВЕР) ───────────────────────── */
 function openSyncModal() {
-  const tok=S.sync?.token||'';
-  const gid=S.sync?.gistId||'';
-  document.getElementById('syncToken').value=tok;
-  document.getElementById('syncGistId').value=gid;
-  updateGistLink(gid);
+  const pass=S.sync?.password||'';
+  document.getElementById('syncPassword').value=pass;
   const last=S.sync?.lastSync;
   const ts=document.getElementById('lastSyncTime');
   ts.textContent=last?'Последняя синхронизация: '+new Date(last).toLocaleString('ru-RU'):'';
   setSyncStatus('','');
   openM('mSync');
-}
-
-function updateGistLink(gid) {
-  const link=document.getElementById('gistLink');
-  if(gid){link.href=`https://gist.github.com/${gid}`;link.style.display='inline-flex';}
-  else{link.style.display='none';}
 }
 
 function setSyncStatus(msg,type) {
@@ -1062,39 +1043,31 @@ function setSyncBusy(busy) {
 }
 
 function saveToken() {
-  const tok=document.getElementById('syncToken').value.trim();
-  const gid=document.getElementById('syncGistId').value.trim();
+  const pass=document.getElementById('syncPassword').value.trim();
   if(!S.sync) S.sync={};
-  S.sync.token=tok;
-  if(gid) S.sync.gistId=gid;
+  S.sync.password=pass;
   save();
-  showToast('Токен сохранён');
+  showToast('Пароль сохранён');
 }
 
 async function saveToGist() {
-  const tok=(document.getElementById('syncToken').value.trim())||S.sync?.token;
-  if(!tok){setSyncStatus('Введите GitHub токен','err');return;}
+  const pass=(document.getElementById('syncPassword').value.trim())||S.sync?.password;
+  if(!pass){setSyncStatus('Введите пароль','err');return;}
   setSyncBusy(true);
-  const content=JSON.stringify({teachers:S.teachers,students:S.students,partners:S.partners,weeks:S.weeks,curWk:S.curWk},null,2);
+  const content=JSON.stringify({teachers:S.teachers,students:S.students,partners:S.partners,weeks:S.weeks,curWk:S.curWk});
   try {
-    const gid=S.sync?.gistId||document.getElementById('syncGistId').value.trim();
-    const url=gid?`https://api.github.com/gists/${gid}`:'https://api.github.com/gists';
-    const method=gid?'PATCH':'POST';
-    const resp=await fetch(url,{
-      method,
-      headers:{'Authorization':'token '+tok,'Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'},
-      body:JSON.stringify({description:'Учебный центр — данные',public:false,files:{[GIST_FILE]:{content}}})
+    const resp=await fetch(SYNC_API,{
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-Password':pass},
+      body:content
     });
-    if(!resp.ok){const e=await resp.json();throw new Error(e.message||'HTTP '+resp.status);}
-    const gist=await resp.json();
+    if(!resp.ok){const e=await resp.json().catch(()=>({}));throw new Error(e.error||'HTTP '+resp.status);}
     if(!S.sync) S.sync={};
-    S.sync.token=tok; S.sync.gistId=gist.id; S.sync.lastSync=new Date().toISOString();
+    S.sync.password=pass; S.sync.lastSync=new Date().toISOString();
     save();
-    document.getElementById('syncGistId').value=gist.id;
     document.getElementById('lastSyncTime').textContent='Последняя синхронизация: '+new Date().toLocaleString('ru-RU');
-    updateGistLink(gist.id);
     setSyncDot('ok');
-    setSyncStatus('✓ Сохранено. Синхронизация теперь автоматическая.','ok');
+    setSyncStatus('✓ Сохранено на сервере. Синхронизация теперь автоматическая.','ok');
   } catch(e) {
     setSyncDot('err');
     setSyncStatus('Ошибка: '+esc(e.message),'err');
@@ -1102,30 +1075,24 @@ async function saveToGist() {
 }
 
 async function loadFromGist() {
-  const tok=(document.getElementById('syncToken').value.trim())||S.sync?.token;
-  const gid=(document.getElementById('syncGistId').value.trim())||S.sync?.gistId;
-  if(!tok){setSyncStatus('Введите GitHub токен','err');return;}
-  if(!gid){setSyncStatus('Введите Gist ID','err');return;}
+  const pass=(document.getElementById('syncPassword').value.trim())||S.sync?.password;
+  if(!pass){setSyncStatus('Введите пароль','err');return;}
   setSyncBusy(true);
   try {
-    const resp=await fetch(`https://api.github.com/gists/${gid}`,{
-      headers:{'Authorization':'token '+tok,'X-GitHub-Api-Version':'2022-11-28'}
-    });
-    if(!resp.ok) throw new Error('HTTP '+resp.status);
-    const gist=await resp.json();
-    const raw=gist.files[GIST_FILE]?.content;
-    if(!raw) throw new Error('Файл '+GIST_FILE+' не найден в Gist');
-    const data=JSON.parse(raw);
+    const resp=await fetch(SYNC_API,{headers:{'X-Password':pass}});
+    if(!resp.ok){const e=await resp.json().catch(()=>({}));throw new Error(e.error||'HTTP '+resp.status);}
+    const data=await resp.json();
     S.teachers=data.teachers?.length?data.teachers:TEACHERS;
     S.students=data.students||[];
+    S.partners=data.partners||[];
     S.weeks=data.weeks||{};
     S.curWk=data.curWk||Object.keys(S.weeks)[0]||null;
     if(!S.sync) S.sync={};
-    S.sync.token=tok; S.sync.gistId=gid; S.sync.lastSync=new Date().toISOString();
-    save(); render();
+    S.sync.password=pass; S.sync.lastSync=new Date().toISOString();
+    autoSelectCurrentWeek(); save(); render();
     document.getElementById('lastSyncTime').textContent='Последняя синхронизация: '+new Date().toLocaleString('ru-RU');
     setSyncDot('ok');
-    setSyncStatus('✓ Данные загружены','ok');
+    setSyncStatus('✓ Данные загружены с сервера','ok');
   } catch(e) {
     setSyncDot('err');
     setSyncStatus('Ошибка: '+esc(e.message),'err');
@@ -1271,7 +1238,7 @@ document.getElementById('btnTheme').addEventListener('click',()=>{
   S.theme=next; document.documentElement.setAttribute('data-theme',next); save();
 });
 document.getElementById('btnSync').addEventListener('click',()=>{
-  if(S.sync?.token&&S.sync?.gistId) autoLoadOnStartup();
+  if(S.sync?.password) autoLoadOnStartup();
   else openSyncModal();
 });
 document.getElementById('btnSyncSettings').addEventListener('click',openSyncModal);
@@ -1406,6 +1373,8 @@ document.addEventListener('click',e=>{
 /* ── INIT ─────────────────────────────────────── */
 loadS();
 autoSelectCurrentWeek();
-if(S.sync?.gistId) setSyncDot(S.sync?.token ? 'ok' : 'off');
+if(S.sync?.password) setSyncDot('ok'); else setSyncDot('off');
 render();
 autoLoadOnStartup();
+
+window.addEventListener('online', () => { if (S.sync?.password) doAutoSync(); });

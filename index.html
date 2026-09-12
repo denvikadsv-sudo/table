@@ -192,7 +192,7 @@
 <div class="mbg hide" id="mSync">
   <div class="modal" style="max-width:500px">
     <div class="mhdr">
-      <h2>Синхронизация через GitHub</h2>
+      <h2>Синхронизация через сервер</h2>
       <button class="mcls" data-close="mSync">×</button>
     </div>
     <div class="mbody">
@@ -200,39 +200,24 @@
       <div class="sync-step">
         <div class="sync-step-num">1</div>
         <div class="sync-step-body">
-          <div class="sync-step-title">Создайте GitHub токен</div>
-          <div class="sync-step-desc">Нужен токен с правом <strong>gist</strong>. Нажмите ссылку — откроется форма с уже выставленными правами:</div>
-          <a class="btn-link" href="https://github.com/settings/tokens/new?scopes=gist&description=Учебный+центр" target="_blank" rel="noopener">
-            Открыть GitHub → Создать токен ↗
-          </a>
+          <div class="sync-step-title">Введите пароль</div>
+          <div class="fg" style="margin-top:4px">
+            <input class="fi" id="syncPassword" type="password" placeholder="Пароль" autocomplete="off">
+          </div>
+          <div class="sync-step-desc" style="margin-top:2px">Пароль хранится только в этом браузере и используется для доступа к данным на сервере.</div>
         </div>
       </div>
 
       <div class="sync-step">
         <div class="sync-step-num">2</div>
         <div class="sync-step-body">
-          <div class="sync-step-title">Вставьте токен</div>
-          <div class="fg" style="margin-top:4px">
-            <input class="fi" id="syncToken" type="password" placeholder="ghp_xxxxxxxxxxxxxxxx" autocomplete="off">
-          </div>
-          <div class="sync-step-desc" style="margin-top:2px">Токен хранится только в этом браузере — никуда не отправляется.</div>
-        </div>
-      </div>
-
-      <div class="sync-step">
-        <div class="sync-step-num">3</div>
-        <div class="sync-step-body">
           <div class="sync-step-title">Нажмите «Сохранить» один раз</div>
           <div class="sync-step-desc">После этого данные будут синхронизироваться <strong>автоматически</strong> при каждом изменении. Точка ⬤ в шапке: жёлтая — идёт сохранение, зелёная — синхронизировано.</div>
-          <div class="gist-id-row" style="margin-top:6px">
-            <input class="fi" id="syncGistId" placeholder="ID Gist (заполнится автоматически)" autocomplete="off">
-            <a class="btn-link" id="gistLink" href="#" target="_blank" rel="noopener" style="white-space:nowrap;display:none">Открыть ↗</a>
-          </div>
         </div>
       </div>
 
       <div style="background:var(--amb-bg);border:1px solid var(--amb);border-radius:var(--r-sm);padding:10px 13px;font-size:12px;color:var(--amb);line-height:1.5">
-        <strong>Важно:</strong> токен нужно ввести на каждом устройстве отдельно — он хранится только в браузере этого устройства. На каждом новом телефоне или компьютере: введите тот же токен + Gist ID → нажмите «⬇ Загрузить данные».
+        <strong>Важно:</strong> пароль нужно ввести на каждом устройстве отдельно. На каждом новом телефоне или компьютере: введите тот же пароль → нажмите «⬇ Загрузить данные».
       </div>
 
       <div class="sync-actions">
@@ -247,7 +232,7 @@
       <div style="font-size:12px;color:var(--txt3)" id="lastSyncTime"></div>
       <div style="flex:1"></div>
       <button class="btn-ghost" data-close="mSync">Закрыть</button>
-      <button class="btn-pri" id="btnSaveToken">Сохранить токен</button>
+      <button class="btn-pri" id="btnSaveToken">Сохранить пароль</button>
     </div>
   </div>
 </div>
