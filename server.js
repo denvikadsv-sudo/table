@@ -18,6 +18,19 @@ function writeData(content) {
   fs.renameSync(tmp, DATA_FILE);
 }
 
+const VERSION_FILE = path.join(__dirname, 'data.version');
+
+function readVersion() {
+  try { return parseInt(fs.readFileSync(VERSION_FILE, 'utf8'), 10) || 0; }
+  catch { return 0; }
+}
+
+function writeVersion(v) {
+  const tmp = VERSION_FILE + '.tmp';
+  fs.writeFileSync(tmp, String(v));
+  fs.renameSync(tmp, VERSION_FILE);
+}
+
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -33,7 +46,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET') {
     const data = readData();
     if (data === null) { res.writeHead(404, {'Content-Type':'application/json'}); res.end(JSON.stringify({error:'Нет данных'})); return; }
-    res.writeHead(200, {'Content-Type':'application/json'});
+    res.writeHead(200, {'Content-Type':'application/json', 'X-Data-Version': String(readVersion())});
     res.end(data);
     return;
   }
@@ -44,13 +57,23 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
       try {
         JSON.parse(body);
-        writeData(body);
-        res.writeHead(200, {'Content-Type':'application/json'});
-        res.end(JSON.stringify({ok:true}));
       } catch {
         res.writeHead(400, {'Content-Type':'application/json'});
         res.end(JSON.stringify({error:'Некорректный JSON'}));
+        return;
       }
+      const clientVersion = parseInt(req.headers['x-data-version'], 10) || 0;
+      const currentVersion = readVersion();
+      if (clientVersion !== currentVersion) {
+        res.writeHead(409, {'Content-Type':'application/json', 'X-Data-Version': String(currentVersion)});
+        res.end(JSON.stringify({error:'conflict', currentVersion}));
+        return;
+      }
+      const newVersion = currentVersion + 1;
+      writeData(body);
+      writeVersion(newVersion);
+      res.writeHead(200, {'Content-Type':'application/json'});
+      res.end(JSON.stringify({ok:true, version:newVersion}));
     });
     return;
   }

@@ -125,10 +125,17 @@ async function doAutoSync() {
   try {
     const resp = await fetch(SYNC_API, {
       method: 'POST',
-      headers: {'Content-Type':'application/json','X-Password':pass},
+      headers: {'Content-Type':'application/json','X-Password':pass,'X-Data-Version':String(S.sync.dataVersion||0)},
       body: content
     });
+    if (resp.status === 409) {
+      setSyncDot('err');
+      showToast('Данные изменены на другом устройстве — обновите страницу перед правками');
+      return;
+    }
     if (!resp.ok) { setSyncDot('err'); return; }
+    const result = await resp.json();
+    S.sync.dataVersion = result.version;
     S.sync.lastSync = new Date().toISOString();
     saveLocal(); setSyncDot('ok');
   } catch { setSyncDot('err'); }
@@ -147,6 +154,7 @@ async function autoLoadOnStartup() {
     S.partners = data.partners || [];
     S.weeks = data.weeks || {};
     S.curWk = data.curWk || Object.keys(S.weeks)[0] || null;
+    S.sync.dataVersion = parseInt(resp.headers.get('X-Data-Version'), 10) || 0;
     S.sync.lastSync = new Date().toISOString();
     autoSelectCurrentWeek(); saveLocal(); render(); setSyncDot('ok');
   } catch { setSyncDot('err'); }
@@ -1058,12 +1066,14 @@ async function saveToGist() {
   try {
     const resp=await fetch(SYNC_API,{
       method:'POST',
-      headers:{'Content-Type':'application/json','X-Password':pass},
+      headers:{'Content-Type':'application/json','X-Password':pass,'X-Data-Version':String(S.sync?.dataVersion||0)},
       body:content
     });
+    if(resp.status===409){throw new Error('Данные изменены на другом устройстве — сначала загрузите актуальную версию');}
     if(!resp.ok){const e=await resp.json().catch(()=>({}));throw new Error(e.error||'HTTP '+resp.status);}
+    const result=await resp.json();
     if(!S.sync) S.sync={};
-    S.sync.password=pass; S.sync.lastSync=new Date().toISOString();
+    S.sync.password=pass; S.sync.dataVersion=result.version; S.sync.lastSync=new Date().toISOString();
     save();
     document.getElementById('lastSyncTime').textContent='Последняя синхронизация: '+new Date().toLocaleString('ru-RU');
     setSyncDot('ok');
@@ -1088,7 +1098,7 @@ async function loadFromGist() {
     S.weeks=data.weeks||{};
     S.curWk=data.curWk||Object.keys(S.weeks)[0]||null;
     if(!S.sync) S.sync={};
-    S.sync.password=pass; S.sync.lastSync=new Date().toISOString();
+    S.sync.password=pass; S.sync.dataVersion=parseInt(resp.headers.get('X-Data-Version'),10)||0; S.sync.lastSync=new Date().toISOString();
     autoSelectCurrentWeek(); save(); render();
     document.getElementById('lastSyncTime').textContent='Последняя синхронизация: '+new Date().toLocaleString('ru-RU');
     setSyncDot('ok');
