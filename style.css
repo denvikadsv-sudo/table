@@ -232,7 +232,7 @@ input,select{font:inherit}
 .tbl-inp::placeholder{color:var(--txt3);font-weight:400;font-size:12px}
 
 /* TOAST */
-.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--hdr);color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:300;opacity:0;transition:transform .25s,opacity .25s;pointer-events:none;white-space:nowrap}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(80px);background:#0F1B2D;color:#fff;padding:10px 18px;border-radius:8px;font-size:13px;font-weight:600;z-index:300;opacity:0;transition:transform .25s,opacity .25s;pointer-events:none;max-width:min(90vw,480px);white-space:pre-wrap;text-align:center}
 .toast.show{transform:translateX(-50%) translateY(0);opacity:1}
 
 /* UTILS */

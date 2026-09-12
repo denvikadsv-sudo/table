@@ -109,7 +109,7 @@ function setSyncDot(state) {
   dot.style.background = state === 'ok' ? 'var(--grn)' : state === 'busy' ? 'var(--amb)' : 'var(--red)';
 }
 
-const SYNC_API = location.protocol + '//' + location.hostname + ':8081/api/data';
+const SYNC_API = location.origin + '/api/data';
 
 function scheduleAutoSync() {
   if (!S.sync?.password) return;
@@ -133,12 +133,22 @@ async function doAutoSync() {
       showToast('Данные изменены на другом устройстве — обновите страницу перед правками');
       return;
     }
-    if (!resp.ok) { setSyncDot('err'); return; }
+    if (!resp.ok) {
+      const errText = await resp.text().catch(()=>'');
+      console.error('Sync failed:', resp.status, errText);
+      setSyncDot('err');
+      showToast(`Ошибка синхронизации: HTTP ${resp.status}${errText?' — '+errText.slice(0,100):''}`, 6000);
+      return;
+    }
     const result = await resp.json();
     S.sync.dataVersion = result.version;
     S.sync.lastSync = new Date().toISOString();
     saveLocal(); setSyncDot('ok');
-  } catch { setSyncDot('err'); }
+  } catch (e) {
+    console.error('Sync error:', e);
+    setSyncDot('err');
+    showToast(`Ошибка синхронизации: ${e.message || e}`, 6000);
+  }
 }
 
 async function autoLoadOnStartup() {
@@ -147,7 +157,13 @@ async function autoLoadOnStartup() {
   setSyncDot('busy');
   try {
     const resp = await fetch(SYNC_API, { headers: {'X-Password':pass} });
-    if (!resp.ok) { setSyncDot('err'); return; }
+    if (!resp.ok) {
+      const errText = await resp.text().catch(()=>'');
+      console.error('Load failed:', resp.status, errText);
+      setSyncDot('err');
+      showToast(`Ошибка загрузки: HTTP ${resp.status}${errText?' — '+errText.slice(0,100):''}`, 6000);
+      return;
+    }
     const data = await resp.json();
     S.teachers = data.teachers?.length ? data.teachers : TEACHERS;
     S.students = data.students || [];
@@ -157,7 +173,11 @@ async function autoLoadOnStartup() {
     S.sync.dataVersion = parseInt(resp.headers.get('X-Data-Version'), 10) || 0;
     S.sync.lastSync = new Date().toISOString();
     autoSelectCurrentWeek(); saveLocal(); render(); setSyncDot('ok');
-  } catch { setSyncDot('err'); }
+  } catch (e) {
+    console.error('Load error:', e);
+    setSyncDot('err');
+    showToast(`Ошибка загрузки: ${e.message || e}`, 6000);
+  }
 }
 const sortedWkIds = () => Object.values(S.weeks)
   .sort((a,b)=>{
@@ -657,11 +677,11 @@ function render() { renderWkSel(); renderBal(); renderSts(); }
 
 /* ── TOAST ────────────────────────────────────── */
 let toastTimer;
-function showToast(msg) {
+function showToast(msg, duration=2500) {
   const el=document.getElementById('toast');
   el.textContent=msg; el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer=setTimeout(()=>el.classList.remove('show'), 2500);
+  toastTimer=setTimeout(()=>el.classList.remove('show'), duration);
 }
 
 /* ── MODALS ───────────────────────────────────── */
