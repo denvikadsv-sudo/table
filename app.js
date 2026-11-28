@@ -408,15 +408,22 @@ function renderSum() {
   S.teachers.forEach(t => {
     const tc=tt[t.id]; if(!tc) return;
     const isPaid=!!paid[t.id];
+    let tPartnerCost=0;
+    S.students.forEach(s=>{
+      const sp=getStudentPartner(s.id); if(!sp) return;
+      (w?.lessons?.[s.id]||[]).forEach(l=>{ if(l.tid===t.id) tPartnerCost+=sp.rate*l.n; });
+    });
     html+=`<div class="scard">
       <div class="scard-hdr">
         <span class="ldot" style="background:${t.col};width:9px;height:9px;border-radius:50%;display:inline-block;flex-shrink:0"></span>
         <span class="scard-name">${esc(t.full||t.name)}</span><span class="scard-sub">${esc(t.sub)}</span>
+        <button class="rib" data-copy-tid="${t.id}" title="Скопировать для учителя" style="margin-left:auto">📋</button>
       </div>
       <div class="srow"><span>Уроков</span><span class="srval">${tc.n}</span></div>
       <div class="srow"><span>Выручка</span><span class="srval" style="color:var(--grn)">${rub(tc.rev)}</span></div>
-      <div class="srow"><span>К выплате</span><span class="srval" style="color:var(--red)">${rub(tc.cost)}</span></div>
-      <div class="srow tot"><span>Прибыль центра</span><span class="srval" style="color:var(--acc)">${rub(tc.rev-tc.cost)}</span></div>
+      <div class="srow"><span style="font-weight:700;font-style:italic">К выплате</span><span class="srval" style="color:var(--red)">${rub(tc.cost)}</span></div>
+      ${tPartnerCost>0?`<div class="srow"><span>К выплате партнёру</span><span class="srval">${rub(tPartnerCost)}</span></div>`:''}
+      <div class="srow tot"><span>Прибыль центра</span><span class="srval" style="color:var(--acc)">${rub(tc.rev-tc.cost-tPartnerCost)}</span></div>
       <button class="pay-btn ${isPaid?'paid':'unpaid'}" data-pay-tid="${t.id}">${isPaid?'✓ Оплачено':'○ Не оплачено'}</button>
     </div>`;
   });
@@ -428,6 +435,7 @@ function renderSum() {
     html+=`<div class="scard">
       <div class="scard-hdr">
         <span class="scard-name">${esc(p.name)}</span><span class="scard-sub">партнёр</span>
+        <button class="rib" data-copy-pid="${p.id}" title="Скопировать для партнёра" style="margin-left:auto">📋</button>
       </div>
       ${stNames.length
         ?`<div class="srow" style="align-items:flex-start"><span style="flex-shrink:0">Ученики</span><span class="srval" style="text-align:right;font-size:12px;font-weight:600;color:var(--txt2);white-space:normal">${stNames.map(n=>esc(n)).join(', ')}</span></div>`
@@ -498,11 +506,12 @@ function renderPotByStudent() {
   let html='';
   withTch.forEach(function(s){
     let rows='';
+    const sp=getStudentPartner(s.id);
     s.teachers.forEach(function(st,i){
       const t=getT(st.tid);
       const lt=getLT(t,st.ltid);
       const wn=st.wn||0;
-      const profit=((st.p||0)-(st.r||0))*wn;
+      const profit=((st.p||0)-(st.r||0)-(sp?sp.rate:0))*wn;
       rows+='<div class="rrow" style="grid-template-columns:1fr 68px 88px 96px">'+
         '<span style="display:flex;align-items:center;gap:6px;color:var(--txt2)">'+
           (t?'<span class="ldot" style="background:'+t.col+'"></span>':'')+
@@ -546,7 +555,8 @@ function renderPotByTeacher() {
     items.forEach(function(item){
       const lt=getLT(t,item.entry.ltid);
       const wn=item.entry.wn||0;
-      const rev=(item.entry.p||0)*wn, cost=(item.entry.r||0)*wn;
+      const sp=getStudentPartner(item.s.id);
+      const rev=(item.entry.p||0)*wn, cost=(item.entry.r||0)*wn+(sp?sp.rate:0)*wn;
       tRev+=rev; tCost+=cost;
       const profit=rev-cost;
       rows+='<div class="rrow" style="grid-template-columns:1fr 68px 88px 96px">'+
@@ -578,7 +588,8 @@ function recalcTeacherFooter(tid) {
     (s.teachers||[]).forEach(function(t){
       if(t.tid!==tid) return;
       const wn=t.wn||0;
-      rev+=(t.p||0)*wn; cost+=(t.r||0)*wn;
+      const sp=getStudentPartner(s.id);
+      rev+=(t.p||0)*wn; cost+=(t.r||0)*wn+(sp?sp.rate:0)*wn;
     });
   });
   const profit=rev-cost;
@@ -599,9 +610,10 @@ function updatePotSummary(rev,cost) {
 function recalcPotSummary() {
   let rev=0,cost=0;
   S.students.forEach(function(s){
+    const sp=getStudentPartner(s.id);
     (s.teachers||[]).forEach(function(t){
       const wn=t.wn||0;
-      rev+=(t.p||0)*wn; cost+=(t.r||0)*wn;
+      rev+=(t.p||0)*wn; cost+=(t.r||0)*wn+(sp?sp.rate:0)*wn;
     });
   });
   updatePotSummary(rev,cost);
@@ -1240,7 +1252,8 @@ document.getElementById('potGrid').addEventListener('input',function(e){
   entry.wn=parseInt(inp.value)||0;
   save();
   const row=inp.closest('.rrow');
-  const profit=((entry.p||0)-(entry.r||0))*entry.wn;
+  const sp=getStudentPartner(sid);
+  const profit=((entry.p||0)-(entry.r||0)-(sp?sp.rate:0))*entry.wn;
   row.querySelector('.pot-rev').textContent=rub(profit);
   row.querySelector('.pot-mo').textContent=rub(profit*WEEKS_PER_MONTH);
   if(inp.dataset.potTid) recalcTeacherFooter(inp.dataset.potTid);
@@ -1326,7 +1339,171 @@ document.getElementById('sumGrid').addEventListener('click',e=>{
   if(btn) togglePaid(btn.dataset.payTid);
   const pbtn=e.target.closest('[data-pay-pid]');
   if(pbtn) togglePartnerPaid(pbtn.dataset.payPid);
+  const cbtn=e.target.closest('[data-copy-tid]');
+  if(cbtn) copyTeacherSummary(cbtn.dataset.copyTid);
+  const cpbtn=e.target.closest('[data-copy-pid]');
+  if(cpbtn) copyPartnerSummary(cpbtn.dataset.copyPid);
 });
+
+function copyPartnerSummary(pid) {
+  const p=S.partners.find(x=>x.id===pid); if(!p) return;
+  const w=wk();
+  let rows=[];
+  let total=0;
+  (p.studentIds||[]).forEach(sid=>{
+    const s=S.students.find(x=>x.id===sid); if(!s) return;
+    (w?.lessons?.[sid]||[]).forEach(l=>{
+      const amt=p.rate*l.n;
+      total+=amt;
+      rows.push([`${s.name||'—'}`, `${l.n}×${p.rate}₽`, rub(amt)]);
+    });
+  });
+  renderSummaryImage(p.name, w?.label||'', rows, total);
+}
+
+/* ── SUMMARY IMAGE EXPORT ─────────────────────── */
+let _logoImg=null, _logoImgPromise=null;
+function loadLogo() {
+  if(_logoImgPromise) return _logoImgPromise;
+  _logoImgPromise=new Promise(resolve=>{
+    const img=new Image();
+    img.onload=()=>{ _logoImg=img; resolve(img); };
+    img.onerror=()=>resolve(null);
+    img.src='logo.png';
+  });
+  return _logoImgPromise;
+}
+
+function renderSummaryImage(title, weekLabel, rows, total) {
+  loadLogo().then(logo=>drawSummaryImage(title, weekLabel, rows, total, logo));
+}
+
+function drawSummaryImage(title, weekLabel, rows, total, logo) {
+  const dpr=window.devicePixelRatio||1;
+  const W=560, padX=28, padTop=28, rowH=46, logoH=logo?54:0, headH=76+logoH, footH=54;
+  const H=headH+Math.max(rows.length,1)*rowH+footH+padTop;
+  const canvas=document.createElement('canvas');
+  canvas.width=W*dpr; canvas.height=H*dpr;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(0,0,W,H);
+
+  if(logo){
+    const lw=logo.width/logo.height*logoH;
+    ctx.drawImage(logo, padX, padTop-6, lw, logoH);
+  }
+
+  ctx.fillStyle='#0f172a';
+  ctx.font='700 20px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText(title, padX, padTop+logoH+20);
+  ctx.fillStyle='#64748b';
+  ctx.font='500 13px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText(weekLabel, padX, padTop+logoH+40);
+
+  ctx.strokeStyle='#e2e8f0';
+  ctx.beginPath(); ctx.moveTo(padX, headH); ctx.lineTo(W-padX, headH); ctx.stroke();
+
+  let y=headH+rowH*0.5;
+  if(!rows.length){
+    ctx.fillStyle='#94a3b8';
+    ctx.font='500 13px "Plus Jakarta Sans", Arial, sans-serif';
+    ctx.fillText('Уроков нет', padX, y);
+    y=headH+rowH;
+  } else {
+    rows.forEach(([name,info,amt],i)=>{
+      ctx.fillStyle='#0f172a';
+      ctx.font='600 14px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.fillText(name, padX, y);
+      ctx.fillStyle='#64748b';
+      ctx.font='500 12px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.fillText(info, padX, y+18);
+      ctx.fillStyle='#0f172a';
+      ctx.font='700 14px "Plus Jakarta Sans", Arial, sans-serif';
+      ctx.textAlign='right';
+      ctx.fillText(amt, W-padX, y+6);
+      ctx.textAlign='left';
+      y+=rowH;
+      if(i<rows.length-1){
+        ctx.strokeStyle='#f1f5f9';
+        ctx.beginPath(); ctx.moveTo(padX, y-rowH*0.15); ctx.lineTo(W-padX, y-rowH*0.15); ctx.stroke();
+      }
+    });
+  }
+
+  const footY=headH+Math.max(rows.length,1)*rowH;
+  ctx.strokeStyle='#e2e8f0';
+  ctx.beginPath(); ctx.moveTo(padX, footY); ctx.lineTo(W-padX, footY); ctx.stroke();
+
+  ctx.fillStyle='#0f172a';
+  ctx.font='700 16px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.fillText('Итого к выплате', padX, footY+34);
+  ctx.fillStyle='#dc2626';
+  ctx.font='800 18px "Plus Jakarta Sans", Arial, sans-serif';
+  ctx.textAlign='right';
+  ctx.fillText(rub(total), W-padX, footY+34);
+  ctx.textAlign='left';
+
+  canvas.toBlob(blob=>{
+    if(!blob) { showToast('Не удалось создать изображение'); return; }
+    if(navigator.clipboard && window.isSecureContext && window.ClipboardItem) {
+      navigator.clipboard.write([new ClipboardItem({'image/png':blob})])
+        .then(()=>showToast('Картинка скопирована'))
+        .catch(()=>downloadBlob(blob, title));
+    } else {
+      downloadBlob(blob, title);
+    }
+  }, 'image/png');
+}
+function downloadBlob(blob, title) {
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=`${title.replace(/[^a-zA-Zа-яА-Я0-9 ]/g,'').trim()||'summary'}.png`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  showToast('Картинка скачана');
+}
+
+function copyTeacherSummary(tid) {
+  const t=getT(tid); if(!t) return;
+  const w=wk();
+  let rows=[];
+  let total=0;
+  S.students.forEach(s=>{
+    (w?.lessons?.[s.id]||[]).forEach(l=>{
+      if(l.tid!==tid) return;
+      const lt=getLT(t,l.ltid);
+      const amt=lr(l)*l.n;
+      total+=amt;
+      rows.push([`${s.name||'—'}`, `${l.n}×${lt?.dur||'?'}мин`, rub(amt)]);
+    });
+  });
+  renderSummaryImage(t.full||t.name, w?.label||'', rows, total);
+}
+
+function copyText(text) {
+  if(navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(()=>showToast('Скопировано')).catch(()=>fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+function fallbackCopy(text) {
+  const ta=document.createElement('textarea');
+  ta.value=text;
+  ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta);
+  ta.focus(); ta.select();
+  try {
+    document.execCommand('copy');
+    showToast('Скопировано');
+  } catch {
+    showToast('Не удалось скопировать');
+  }
+  document.body.removeChild(ta);
+}
 
 document.getElementById('stBody').addEventListener('click',e=>{
   const rm=e.target.closest('[data-rm-sid]');

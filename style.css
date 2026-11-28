@@ -244,5 +244,6 @@ input,select{font:inherit}
   .hdr{padding:0 12px}
   .main{padding:10px 12px}
   .site-name{display:none}
-  .sitem{padding:9px 12px;min-width:90px}
+  .sitem{padding:9px 12px;min-width:128px}
+  .sval{font-size:14px}
 }

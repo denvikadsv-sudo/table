@@ -52,9 +52,11 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'POST') {
-    let body = '';
-    req.on('data', chunk => { body += chunk; if (body.length > 10 * 1024 * 1024) req.destroy(); });
+    let chunks = [];
+    let size = 0;
+    req.on('data', chunk => { chunks.push(chunk); size += chunk.length; if (size > 10 * 1024 * 1024) req.destroy(); });
     req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
       try {
         JSON.parse(body);
       } catch {
